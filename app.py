@@ -7,7 +7,7 @@ import ai_mentor
 
 # Page Config
 st.set_page_config(
-    page_title="Future Dr. Vision Board",
+    page_title="Our Nungcb Dr. Vision Board",
     page_icon="🩺",
     layout="wide",
 )
@@ -79,15 +79,10 @@ st.markdown("""
 # Birthday Welcome Banner (Customize with her name!)
 st.markdown("""
     <div class="main-header">
-        <h1>🩺 Happy Birthday, Future Doctor! ✨</h1>
+        <h1>🩺 A simple present for my Sana's Birthday! ✨</h1>
         <p>Your personal space to dream big, track your MBBS milestones, organize study plans, and stay inspired.</p>
     </div>
 """, unsafe_allow_html=True)
-
-# One-time birthday balloons when she first unlocks the app
-if "celebrated" not in st.session_state:
-    st.balloons()
-    st.session_state.celebrated = True
 
 # Hidden Birthday Letter
 with st.expander("💌 Open Your Birthday Letter", expanded=False):
@@ -435,3 +430,8 @@ with tab5:
     """
 
     components.html(pomodoro_html, height=400)
+
+# One-time birthday balloons when she first unlocks the app
+if "celebrated" not in st.session_state:
+    st.balloons()
+    st.session_state.celebrated = True
