@@ -1,0 +1,6 @@
+[theme]
+primaryColor = "#9c27b0"           # Soft plum/lavender for buttons & sliders
+backgroundColor = "#fffafb"        # Warm off-white background
+secondaryBackgroundColor = "#f3e5f5" # Soft pastel accent for cards/inputs
+textColor = "#2d2438"              # Deep charcoal-purple text
+font = "sans serif"
