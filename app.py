@@ -1,7 +1,6 @@
 import streamlit as st
 import streamlit.components.v1 as components
 from datetime import date
-import os
 import database as db
 import ai_mentor
 
@@ -53,9 +52,11 @@ if "celebrated" not in st.session_state:
 # Hidden Birthday Letter
 with st.expander("💌 Open Your Birthday Letter", expanded=False):
     st.markdown("""
-    ### Happy Birthday Nungcb, my Sanatombi! 🎂✨
+    ### Happy Birthday! 🎂✨
 
-    Ngna ningba pamba loi thungjaro, nggi birthday numitsidei nggi awaba loi kokpa oijaro, I love you so much and whenever med school feels heavy, come back here and remember how proud I am of you.
+    I built this little corner of the internet just for you. I know how intense MBBS can get—the endless syllabus, late-night revisions, and clinical postings—so I wanted you to have a space that reminds you of *why* you started and everything you're working toward.
+
+    Pin your biggest dreams, track your wins (big and small), and whenever med school feels heavy, come back here and remember how proud I am of you.
 
     **Here's to another year of you crushing it, Future Doctor.** 🩺💛
     """)
@@ -106,8 +107,7 @@ with tab1:
             item_id, title, caption, category, image_path, created_at = item
             with cols[idx % 3]:
                 with st.container(border=True):
-                    if os.path.exists(image_path):
-                        st.image(image_path, use_container_width=True)
+                    st.image(image_path, use_container_width=True)
                     st.markdown(f"**{title}**")
                     st.caption(f"🏷️ {category} • {created_at}")
                     if caption:
@@ -212,14 +212,7 @@ with tab3:
                     if notes:
                         st.write(notes)
                 with col_b:
-                    if os.path.exists(file_path):
-                        with open(file_path, "rb") as f:
-                            st.download_button(
-                                label="⬇️ Download",
-                                data=f,
-                                file_name=file_name,
-                                key=f"dl_{p_id}"
-                            )
+                    st.link_button("⬇️ Open / Download", file_path)
                 with col_c:
                     if st.button("🗑️", key=f"del_p_{p_id}"):
                         db.delete_study_plan(p_id, file_path)

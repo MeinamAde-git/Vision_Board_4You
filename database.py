@@ -1,175 +1,147 @@
-import sqlite3
 import os
+import streamlit as st
 from datetime import datetime
+from dotenv import load_dotenv
+from supabase import create_client, Client
 
-DB_NAME = "vision_board.db"
-IMAGE_DIR = os.path.join("uploads", "images")
-PLAN_DIR = os.path.join("uploads", "plans")
+load_dotenv()
 
-# Ensure upload directories exist
-os.makedirs(IMAGE_DIR, exist_ok=True)
-os.makedirs(PLAN_DIR, exist_ok=True)
+BUCKET_NAME = "Vision_Board_4U"
+DEFAULT_SUPABASE_URL = "https://elzqveygdnidwhjyxfjc.supabase.co"
+DEFAULT_SUPABASE_KEY = "sb_publishable_FJQMAGvluotJ_Pg7UI-I2Q_9apXitbK"
 
 
-def get_connection():
-    return sqlite3.connect(DB_NAME, check_same_thread=False)
+def _get_secret(key: str, default: str):
+    val = os.getenv(key)
+    if val:
+        return val
+    try:
+        return st.secrets[key]
+    except Exception:
+        return default
+
+
+@st.cache_resource
+def get_supabase() -> Client:
+    url = _get_secret("SUPABASE_URL", DEFAULT_SUPABASE_URL)
+    key = _get_secret("SUPABASE_KEY", DEFAULT_SUPABASE_KEY)
+    return create_client(url, key)
 
 
 def init_db():
-    conn = get_connection()
-    c = conn.cursor()
+    # Tables are already created in Supabase
+    pass
 
-    # Vision Board table
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS vision_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            caption TEXT,
-            category TEXT,
-            image_path TEXT NOT NULL,
-            created_at TEXT
-        )
-    """)
 
-    # Goal Tracker table
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS goals (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            category TEXT NOT NULL,
-            target_date TEXT,
-            progress INTEGER DEFAULT 0,
-            completed INTEGER DEFAULT 0
-        )
-    """)
+def _upload_file(folder: str, uploaded_file) -> str:
+    supabase = get_supabase()
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    clean_name = uploaded_file.name.replace(" ", "_")
+    storage_path = f"{folder}/{timestamp}_{clean_name}"
 
-    # Uploaded Study Plans table
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS study_plans (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            notes TEXT,
-            file_path TEXT NOT NULL,
-            file_name TEXT NOT NULL,
-            uploaded_at TEXT
-        )
-    """)
+    file_bytes = uploaded_file.getvalue()
+    content_type = uploaded_file.type or "application/octet-stream"
 
-    conn.commit()
-    conn.close()
+    supabase.storage.from_(BUCKET_NAME).upload(
+        path=storage_path,
+        file=file_bytes,
+        file_options={"content-type": content_type},
+    )
+    return supabase.storage.from_(BUCKET_NAME).get_public_url(storage_path)
+
+
+def _delete_file_from_url(public_url: str):
+    try:
+        marker = f"/object/public/{BUCKET_NAME}/"
+        if marker in public_url:
+            storage_path = public_url.split(marker, 1)[1]
+            get_supabase().storage.from_(BUCKET_NAME).remove([storage_path])
+    except Exception:
+        pass
 
 
 # --- Vision Board CRUD ---
 def add_vision_item(title, caption, category, uploaded_file):
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe_name = f"{timestamp}_{uploaded_file.name}"
-    file_path = os.path.join(IMAGE_DIR, safe_name)
-
-    with open(file_path, "wb") as f:
-        f.write(uploaded_file.getbuffer())
-
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "INSERT INTO vision_items (title, caption, category, image_path, created_at) VALUES (?, ?, ?, ?, ?)",
-        (title, caption, category, file_path, datetime.now().strftime("%Y-%m-%d")),
-    )
-    conn.commit()
-    conn.close()
+    image_url = _upload_file("images", uploaded_file)
+    get_supabase().table("vision_items").insert({
+        "title": title,
+        "caption": caption,
+        "category": category,
+        "image_path": image_url,
+        "created_at": datetime.now().strftime("%Y-%m-%d"),
+    }).execute()
 
 
 def get_vision_items():
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT id, title, caption, category, image_path, created_at FROM vision_items ORDER BY id DESC")
-    rows = c.fetchall()
-    conn.close()
-    return rows
+    res = get_supabase().table("vision_items").select("*").order("id", desc=True).execute()
+    return [
+        (r["id"], r["title"], r["caption"], r["category"], r["image_path"], r["created_at"])
+        for r in res.data
+    ]
 
 
 def delete_vision_item(item_id, image_path):
-    if os.path.exists(image_path):
-        os.remove(image_path)
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("DELETE FROM vision_items WHERE id = ?", (item_id,))
-    conn.commit()
-    conn.close()
+    _delete_file_from_url(image_path)
+    get_supabase().table("vision_items").delete().eq("id", item_id).execute()
 
 
 # --- Goals CRUD ---
 def add_goal(title, category, target_date):
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "INSERT INTO goals (title, category, target_date, progress, completed) VALUES (?, ?, ?, 0, 0)",
-        (title, category, str(target_date)),
-    )
-    conn.commit()
-    conn.close()
+    get_supabase().table("goals").insert({
+        "title": title,
+        "category": category,
+        "target_date": str(target_date),
+        "progress": 0,
+        "completed": False,
+    }).execute()
 
 
 def get_goals():
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT id, title, category, target_date, progress, completed FROM goals ORDER BY completed ASC, id DESC")
-    rows = c.fetchall()
-    conn.close()
-    return rows
+    res = (
+        get_supabase()
+        .table("goals")
+        .select("*")
+        .order("completed", desc=False)
+        .order("id", desc=True)
+        .execute()
+    )
+    return [
+        (r["id"], r["title"], r["category"], r["target_date"], r["progress"], int(bool(r["completed"])))
+        for r in res.data
+    ]
 
 
 def update_goal(goal_id, progress, completed):
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "UPDATE goals SET progress = ?, completed = ? WHERE id = ?",
-        (progress, int(completed), goal_id),
-    )
-    conn.commit()
-    conn.close()
+    get_supabase().table("goals").update({
+        "progress": progress,
+        "completed": bool(completed),
+    }).eq("id", goal_id).execute()
 
 
 def delete_goal(goal_id):
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("DELETE FROM goals WHERE id = ?", (goal_id,))
-    conn.commit()
-    conn.close()
+    get_supabase().table("goals").delete().eq("id", goal_id).execute()
 
 
 # --- Study Plans CRUD ---
 def add_study_plan(title, notes, uploaded_file):
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe_name = f"{timestamp}_{uploaded_file.name}"
-    file_path = os.path.join(PLAN_DIR, safe_name)
-
-    with open(file_path, "wb") as f:
-        f.write(uploaded_file.getbuffer())
-
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "INSERT INTO study_plans (title, notes, file_path, file_name, uploaded_at) VALUES (?, ?, ?, ?, ?)",
-        (title, notes, file_path, uploaded_file.name, datetime.now().strftime("%Y-%m-%d")),
-    )
-    conn.commit()
-    conn.close()
+    file_url = _upload_file("plans", uploaded_file)
+    get_supabase().table("study_plans").insert({
+        "title": title,
+        "notes": notes,
+        "file_path": file_url,
+        "file_name": uploaded_file.name,
+        "uploaded_at": datetime.now().strftime("%Y-%m-%d"),
+    }).execute()
 
 
 def get_study_plans():
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT id, title, notes, file_path, file_name, uploaded_at FROM study_plans ORDER BY id DESC")
-    rows = c.fetchall()
-    conn.close()
-    return rows
+    res = get_supabase().table("study_plans").select("*").order("id", desc=True).execute()
+    return [
+        (r["id"], r["title"], r["notes"], r["file_path"], r["file_name"], r["uploaded_at"])
+        for r in res.data
+    ]
 
 
 def delete_study_plan(plan_id, file_path):
-    if os.path.exists(file_path):
-        os.remove(file_path)
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("DELETE FROM study_plans WHERE id = ?", (plan_id,))
-    conn.commit()
-    conn.close()
+    _delete_file_from_url(file_path)
+    get_supabase().table("study_plans").delete().eq("id", plan_id).execute()
