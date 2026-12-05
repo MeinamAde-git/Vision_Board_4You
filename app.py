@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import streamlit.components.v1 as components
 from datetime import date
@@ -10,6 +11,45 @@ st.set_page_config(
     page_icon="🩺",
     layout="wide",
 )
+
+
+# ==========================================
+# SECRET PASSCODE LOCK SCREEN
+# ==========================================
+def check_passcode():
+    if st.session_state.get("authenticated", False):
+        return True
+
+    # Reads from .env or Streamlit Secrets (fallback: "futuredr")
+    secret_code = os.getenv("APP_PASSCODE")
+    if not secret_code:
+        try:
+            secret_code = st.secrets["APP_PASSCODE"]
+        except Exception:
+            secret_code = "futuredr"
+
+    st.markdown("""
+        <div style="text-align: center; padding: 3rem 1rem 1rem 1rem;">
+            <h1 style="color: #4a148c;">🔒 Private Vision Board</h1>
+            <p style="color: #5c5470;">Enter your secret passcode to unlock your space ✨</p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    col1, col2, col3 = st.columns([1, 2, 1])
+    with col2:
+        with st.form("passcode_form"):
+            entered = st.text_input("Passcode", type="password", placeholder="Enter secret passcode...")
+            if st.form_submit_button("Unlock 🩺", use_container_width=True):
+                if entered.strip() == secret_code:
+                    st.session_state["authenticated"] = True
+                    st.rerun()
+                else:
+                    st.error("Wrong passcode! Try again 💛")
+    return False
+
+
+if not check_passcode():
+    st.stop()
 
 # Initialize Database
 db.init_db()
@@ -44,7 +84,7 @@ st.markdown("""
     </div>
 """, unsafe_allow_html=True)
 
-# One-time birthday balloons when she first opens the app
+# One-time birthday balloons when she first unlocks the app
 if "celebrated" not in st.session_state:
     st.balloons()
     st.session_state.celebrated = True
